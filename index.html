@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#102e38"><title>Inventaire · Atelier</title>
+<link rel="manifest" href="./manifest.webmanifest">
+<style>
+*{box-sizing:border-box}body{margin:0;background:#eef3f3;color:#12333e;font:16px/1.45 system-ui,sans-serif}
+header{background:#102e38;color:white}header>div,main{max-width:1220px;margin:auto;padding:16px}
+header>div,.row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}header b{font-size:19px;letter-spacing:-.4px}header span{margin-left:auto;font-size:12px;color:#a8e7dd}
+main{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:16px;align-items:start}
+section{background:white;border:1px solid #d5e0e1;border-radius:16px;padding:15px;margin-bottom:12px;min-width:0}
+button,.btn,input,select{font:inherit;border:1px solid #cedcdd;background:white;color:inherit;padding:10px;border-radius:9px;min-height:44px;max-width:100%;min-width:0}
+button,.btn{font-weight:650;cursor:pointer;text-align:center;font-size:14px}button:hover,.btn:hover{border-color:#008077}button:disabled{opacity:.42;cursor:default}
+.primary,.on{background:#006c64;color:white;border-color:#006c64}button:active{transform:translateY(1px)}
+.row>*{flex:1}h2{font-size:17px;margin:0 0 10px}p{margin:8px 0;font-size:14px}small,.muted{color:#48636b;font-size:13px}select,input{width:100%}label{display:block;font-size:14px;font-weight:600;margin:8px 0}
+#frame{overflow:auto;max-height:62vh;border-radius:10px;background:#132f39;position:relative;margin:10px 0;overscroll-behavior:contain}
+canvas{display:block;width:100%;cursor:crosshair;touch-action:pan-x pan-y}
+#empty{text-align:center;color:#d7e5e8;padding:65px 16px;background:radial-gradient(#294955 1px, transparent 1px) 0 0/16px 16px}
+#empty svg{color:#78dbbf;width:70px}#empty strong{display:block;font-size:20px;color:white}
+#total{font-size:33px;font-weight:750;line-height:1;color:#006c64}
+#help{background:#e2f5ef;border-radius:8px;padding:10px;color:#15554d}
+[hidden]{display:none!important}#status{font-size:13px;color:#985008;overflow-wrap:anywhere}
+#history{max-height:245px;overflow:auto}#history div{padding:9px 0;border-top:1px solid #ddd;overflow-wrap:anywhere}#history button{float:right}summary{cursor:pointer;font-weight:600}details{margin-top:12px}#tools button{padding:7px 4px}#tools{margin-top:10px}
+@media(max-width:800px){main{display:block;padding:9px}section{padding:11px}header>div{padding:12px}#frame{max-height:50vh}header b{font-size:17px}}
+</style>
+<header><div><b>▥ &nbsp; Inventaire / Atelier</b><span id="offline">Traitement local</span></div></header>
+<main><div>
+<section>
+<div class="row"><label class="btn primary">Prendre une photo<input type="file" id="camera" accept="image/*" capture="environment" hidden></label><label class="btn">Ouvrir une image<input type="file" id="file" accept="image/*" hidden></label></div>
+<div class="row"><select id="mode" aria-label="Mode de comptage" style="flex:3">
+<option value="tube">Tubes ronds ou carrés</option><option value="pile">Cartons empilés</option><option value="grid">Bois en rangées</option><option value="line">Pièces en perspective</option><option value="manual">Comptage manuel</option></select>
+<div style="text-align:right"><span id="total" aria-live="polite">0</span> <small>pièces</small></div></div>
+<div id="settings">
+<div id="grid" hidden><div class="row"><label>Colonnes<input id="cols" type="number" min="2" max="100" value="12"></label><label>Rangées<input id="rows" type="number" min="2" max="100" value="2"></label></div></div>
+<div id="tube"><label>Seuil des zones sombres <output id="level">65</output><input id="threshold" type="range" min="15" max="180" value="65"></label></div>
+<p id="help"></p>
+</div>
+<div id="frame"><div id="empty"><svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="3"><path d="M5 22V6H21M43 6H59V22M59 42V58H43M21 58H5V42"/><circle cx="32" cy="32" r="13"/><path d="M12 32H52"/></svg><strong>Votre zone de comptage</strong><p>Photographiez les extrémités de face.<br>Cadrez uniquement les pièces à compter.</p></div><canvas id="photo" hidden></canvas></div>
+<div class="row" id="tools"><button id="minus">−</button><button id="fit">100 %</button><button id="plus">+</button><button id="undo">Annuler</button><button id="edit">Corriger</button></div>
+<p id="status" role="status"></p>
+<div class="row"><button id="start" class="primary">Détecter</button><button id="clear">Effacer les repères</button></div>
+<details><summary>Conseils de comptage</summary>
+<p><b>Tubes.</b> Touchez une ouverture bien sombre. Augmentez le seuil si des ouvertures claires manquent. Réduisez-le si elles fusionnent. Le nouveau calcul remplace les repères.</p>
+<p><b>Cartons.</b> Sur une même verticale, touchez la grande cannelure de deux plaques voisines puis celle de la dernière. Évitez les espaces vides. Ajoutez séparément les protections éventuelles.</p>
+<p><b>Bois.</b> Travaillez par blocs réguliers, par exemple deux rangées de douze. Chaque nouveau bloc s’ajoute au précédent. Retirez les emplacements vides.</p>
+<p><b>Perspective.</b> Sur une rangée de pièces identiques, indiquez les centres des deux premières puis des deux dernières, dans l’ordre. Le résultat est une estimation géométrique très sensible au pointage. Zoomez avant de toucher.</p>
+<p><b>Correction.</b> Touchez un numéro pour le retirer ou un emplacement libre pour ajouter une pièce. Les numéros suivent l’ordre de création. Utilisez + et − pour zoomer puis faites glisser la photo pour la parcourir.</p></details>
+</section></div>
+<aside><section><h2>Fiche de comptage</h2>
+<label>Référence article<input id="ref" placeholder="Ex. Tube 40 × 40" maxlength="100"></label>
+<label>Emplacement<input id="loc" placeholder="Ex. A-03" maxlength="100"></label>
+<div class="row"><button id="save" class="primary">Valider le relevé</button><button id="png">Photo numérotée</button></div>
+<p class="muted">Vérifiez les repères avant validation. Seuls les relevés sont mémorisés dans ce navigateur. Enregistrez les photos séparément.</p><p id="saved" role="status"></p></section>
+<section><h2>Historique local</h2><div id="history"></div><p id="sum"></p><button id="csv" style="width:100%">Exporter en CSV pour Excel</button>
+<p class="muted">Exportez avant d’effacer les données du navigateur ou de changer de téléphone.</p></section>
+</aside></main>
+<script>
+'use strict';
+const $=id=>document.getElementById(id), c=$('photo'),ctx=c.getContext('2d'),src=document.createElement('canvas'),s=src.getContext('2d',{willReadFrequently:true});
+let w=0,h=0,gray,marks=[],picks=[],stack=[],zoom=1,editing=false,seed=null,revision=0,validated=-1;
+const mode=()=>$('mode').value,dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y),mix=(a,b,t)=>({x:a.x+(b.x-a.x)*t,y:a.y+(b.y-a.y)*t});
+const guides={tube:['Touchez le centre d’un tube modèle pour rechercher les ouvertures sombres similaires.'],pile:['Touchez la grande cannelure de la première plaque du paquet.','Touchez celle de la plaque juste en dessous, à la même verticale.','Touchez celle de la dernière plaque, sur cette même verticale.'],grid:['Centre de la pièce en haut à gauche du bloc.','Centre en haut à droite.','Centre en bas à droite.','Centre en bas à gauche.'],line:['Touchez le centre de la première pièce.','Centre de la deuxième pièce.','Centre de l’avant-dernière pièce.','Centre de la dernière pièce.'],manual:[]};
+function msg(t=''){$('status').textContent=t}
+function ui(){
+ $('grid').hidden=mode()!=='grid'||editing;$('tube').hidden=mode()!=='tube';
+ $('help').textContent=editing?'Correction · Touchez un numéro pour le supprimer ou une zone libre pour ajouter une pièce.':guides[mode()][picks.length];
+ $('edit').classList.toggle('on',editing);$('start').textContent=mode()==='grid'?'Ajouter un bloc':mode()==='manual'?'Mode manuel':'Nouvelle détection';
+ $('total').textContent=marks.length;
+ for(let id of ['save','png','clear'])$(id).disabled=!marks.length;
+ $('save').disabled=!marks.length||revision===validated;
+ $('undo').disabled=!stack.length&&!picks.length
+}
+function radius(m){return Math.max(4,Math.min(Math.max(w,h)*.029,m.r||Math.max(w,h)*.015))}
+function draw(){
+ ui();if(!w)return;ctx.drawImage(src,0,0);
+ [...marks,...picks].forEach((m,i)=>{
+ let r=radius(m),t=String(i<marks.length?i+1:i-marks.length+1);
+ ctx.fillStyle=i>=marks.length?'#007967':'#0b2138';ctx.beginPath();ctx.arc(m.x,m.y,r,0,Math.PI*2);ctx.fill();
+ ctx.strokeStyle='#ffefad';ctx.lineWidth=r*.07;ctx.stroke();ctx.fillStyle='#ffdf55';ctx.font='bold '+r*(t.length>2 ? .91 : 1.13)+'px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(t,m.x,m.y+r*.06)
+ })
+}
+function update(arr){stack.push(marks);if(stack.length>40)stack.shift();marks=arr;revision++;$('saved').textContent='';picks=[];editing=true;draw()}
+function begin(){seed=null;picks=[];editing=mode()==='manual';msg();draw()}
+function scale(z){let f=$('frame'),x=(f.scrollLeft+f.clientWidth/2)/zoom,y=(f.scrollTop+f.clientHeight/2)/zoom;zoom=Math.min(12,Math.max(1,z));c.style.width=zoom*100+'%';$('fit').textContent=Math.round(100*zoom)+'%';f.scrollTo(x*zoom-f.clientWidth/2,y*zoom-f.clientHeight/2)}
+$('plus').onclick=()=>scale(zoom*1.6);$('minus').onclick=()=>scale(zoom/1.6);$('fit').onclick=()=>scale(1);
+$('mode').onchange=()=>{seed=null;begin()};$('start').onclick=begin;$('edit').onclick=()=>{editing=true;picks=[];draw()};
+$('undo').onclick=()=>{if(picks.length)picks.pop();else if(stack.length){marks=stack.pop();revision++;editing=true;seed=null}msg();draw()};
+$('clear').onclick=()=>{seed=null;update([]);begin()};
+async function openFile(ev){
+ let file=ev.target.files[0];ev.target.value='';if(!file)return;
+ if(marks.length&&revision!==validated&&!confirm('Remplacer la photo et ses repères non validés ?'))return;
+ try{let im=await createImageBitmap(file),ratio=Math.min(1,2400/Math.max(im.width,im.height));
+ w=src.width=c.width=Math.round(im.width*ratio);h=src.height=c.height=Math.round(im.height*ratio);s.drawImage(im,0,0,w,h);im.close();
+ let data=s.getImageData(0,0,w,h).data;gray=new Uint8Array(w*h);for(let i=0;i<gray.length;i++)gray[i]=(data[i*4]+2*data[i*4+1]+data[i*4+2])/4;
+ marks=[];stack=[];seed=null;revision++;$('saved').textContent='';$('empty').hidden=true;c.hidden=false;scale(1);begin();$('frame').scrollTo(0,0);
+ }catch(e){msg('Image illisible. Essayez un fichier JPG ou PNG.')}
+}
+$('file').onchange=$('camera').onchange=openFile;
+function tubes(p){
+ const limit=+$('threshold').value,visited=new Uint8Array(gray.length),queue=new Int32Array(gray.length),target=Math.floor(p.y)*w+Math.floor(p.x),boxes=[];
+ function push(k){if(!visited[k]&&gray[k]<limit){visited[k]=1;queue[n++]=k}}
+ let n=0,base;
+ for(let k=0;k<gray.length;k++){
+ if(visited[k]||gray[k]>=limit)continue;n=0;push(k);let l=w,r=0,t=h,b=0,hit=false;
+ for(let j=0;j<n;j++){let v=queue[j],x=v%w,y=(v/w)|0;if(target===v)hit=true;
+ l=Math.min(l,x);r=Math.max(r,x);t=Math.min(t,y);b=Math.max(b,y);
+ if(x)push(v-1);if(x<w-1)push(v+1);if(y)push(v-w);if(y<h-1)push(v+w)}
+ if(n<40)continue;
+ let a=r-l+1,d=b-t+1,o={x:(l+r)/2,y:(t+b)/2,r:Math.min(a,d)*.29,a,d,n,fill:n/(a*d)};
+ if(hit)base=o;boxes.push(o)
+ }
+ if(!base||base.x-base.a/2<=0||base.y-base.d/2<=0||base.x+base.a/2>=w-1||base.y+base.d/2>=h-1||base.fill<.36||base.a>w*.7||base.d>h*.9)throw Error('Modèle mal isolé. Ajustez le seuil et touchez le fond sombre d’un seul tube.');
+ let found=boxes.filter(o=>o.x-o.a/2>0&&o.x+o.a/2<w-1&&o.y-o.d/2>0&&o.y+o.d/2<h-1&&o.a>base.a*.55&&o.a<base.a*1.6&&o.d>base.d*.5&&o.d<base.d*1.65&&o.fill>.39&&o.n>base.n*.34&&o.n<base.n*2.15);
+ found.sort((a,b)=>a.y-b.y);let result=[];
+ while(found.length){let end=found.findIndex(o=>o.y-found[0].y>base.d*.7);result.push(...found.splice(0,end<0?found.length:end).sort((a,b)=>a.x-b.x))}
+ return result
+}
+function cartons([a,b,d]){
+ let step=b.y-a.y;if(step<6||d.y-b.y<step*.6||Math.abs(d.x-a.x)>w*.18)throw Error('Pointez trois plaques de haut en bas, sur la même verticale. Zoomez si nécessaire.');
+ let width=Math.round(step*2.4),profile=[];
+ for(let y=0;y<h;y++){let sum=0,x=Math.round(a.x+(d.x-a.x)*(y-a.y)/(d.y-a.y)),l=Math.max(0,x-width),r=Math.min(w,x+width);
+ for(let i=l;i<r;i++)sum+=gray[y*w+i];profile.push(sum/(r-l))}
+ function valley(y,delta){let best=Math.round(y),v=Infinity;
+ for(let i=Math.max(1,Math.round(y-delta));i<=Math.min(h-2,Math.round(y+delta));i++){
+ let cost=(profile[i-1]+2*profile[i]+profile[i+1])/4+Math.abs(i-y)*80/step;
+ if(cost<v){best=i;v=cost}}
+ return best}
+ let first=valley(a.y,step*.19),second=valley(b.y,step*.19),ys=[first,second];step=second-first;
+ if(step<6)throw Error('Écart insuffisant. Zoomez et recommencez.');
+ while(ys.at(-1)+step*.58<d.y&&ys.length<600){
+ let y=ys.at(-1),v=valley(y+step,step*.17);if(v<=y+4||v>=h-1)break;
+ ys.push(v);step=step*.78+.22*(v-y)}
+ return ys.map(y=>({x:a.x+(d.x-a.x)*(y-a.y)/(d.y-a.y),y,r:step*.41}))
+}
+function grid([a,b,d,e]){
+ let nx=+$('cols').value,ny=+$('rows').value;
+ if(![nx,ny].every(n=>Number.isInteger(n)&&n>=2&&n<=100)||nx*ny>2000||b.x<=a.x||d.y<=b.y||e.x>=d.x||e.y<=a.y)throw Error('Vérifiez les dimensions et l’ordre des coins. Maximum 2 000 positions par bloc.');
+ let out=[];
+ for(let j=0;j<ny;j++){
+ let l=mix(a,e,j/(ny-1)),r=mix(b,d,j/(ny-1)),ratio=dist(a,e)/dist(b,d);
+ for(let i=0;i<nx;i++){let t=i/(nx-1);out.push({...mix(l,r,t*ratio/(1-t+t*ratio)),r:Math.min(dist(l,r)/(nx-1),dist(a,e)/(ny-1),dist(b,d)/(ny-1))*.35})}}
+ return out
+}
+function line([a,b,d,e]){
+ let p=dist(a,b),q=dist(d,e),length=dist(a,e),n=Math.round(length/Math.sqrt(p*q))+1,k=Math.sqrt(p/q);
+ if(n<4||n>500||!isFinite(n)||dist(a,d)<p||dist(b,e)<q)throw Error('Repères incohérents. Reprenez les quatre centres dans l’ordre.');
+ return Array.from({length:n},(_,i)=>{let t=i/(n-1),den=1+(k-1)*t;return {...mix(a,e,k*t/den),r:.4*length*k/(n-1)/den**2}})
+}
+function detect(){
+ try{
+ let m=mode();if(m==='tube')seed=picks[0];
+ let result=m==='tube'?tubes(seed):m==='pile'?cartons(picks):m==='grid'?grid(picks):line(picks);
+ update(m==='grid'?marks.concat(result):result);
+ msg((m==='line'||m==='grid'?'Positions calculées selon vos repères. ':'Détection à vérifier. ')+'Contrôlez les oublis et les doublons.')
+ }catch(err){msg(err.message);picks=[];editing=false;draw()}
+}
+$('threshold').oninput=()=>{$('level').value=$('threshold').value};
+$('threshold').onchange=()=>{if(seed){picks=[seed];detect()}};
+c.onclick=ev=>{
+ let rect=c.getBoundingClientRect(),p={x:(ev.clientX-rect.left)*w/rect.width,y:(ev.clientY-rect.top)*h/rect.height};
+ if(editing){
+ seed=null;let idx=-1,best=Infinity;marks.forEach((m,i)=>{let d=dist(m,p);if(d<best&&d<radius(m)*1.12){idx=i;best=d}});
+ if(idx>=0)update(marks.filter((_,i)=>i!==idx));else update([...marks,{...p,r:marks.at(-1)?.r||Math.min(w,h)*.025}]);msg();return
+ }
+ picks.push(p);if(picks.length===guides[mode()].length)detect();else draw()
+};
+function download(blob,name){let link=document.createElement('a');link.download=name;link.href=URL.createObjectURL(blob);link.click();setTimeout(()=>URL.revokeObjectURL(link.href),30000)}
+$('png').onclick=()=>{picks=[];draw();c.toBlob(blob=>download(blob,'Comptage_'+marks.length+'_'+Date.now()+'.png'))};
+let records=[],key='atelier-v1-'+location.pathname.replace(/index[.]html$/,'');
+try{records=JSON.parse(localStorage.getItem(key)||'[]')}catch{}
+function historyView(){
+ let area=$('history');area.replaceChildren();let totals=new Map();
+ for(let [i,r] of records.entries()){
+ let row=document.createElement('div'),remove=document.createElement('button');remove.textContent='×';remove.setAttribute('aria-label','Supprimer le relevé');remove.onclick=()=>{if(confirm('Supprimer ce relevé ?')){records.splice(i,1);validated=-1;persist();ui()}};
+ row.append(remove,document.createTextNode(r.ref+' · '+r.count+' pièces'),document.createElement('br'));let sub=document.createElement('small');sub.textContent=r.loc+' · '+r.date;row.append(sub);area.prepend(row);
+ totals.set(r.ref,(totals.get(r.ref)||0)+r.count)
+ }
+ $('sum').textContent=records.length?'Cumuls par référence — '+[...totals].map(([k,v])=>k+' × '+v).join(' · '):'Aucun relevé validé.';$('csv').disabled=!records.length
+}
+function persist(){try{localStorage.setItem(key,JSON.stringify(records))}catch{$('saved').textContent='Stockage indisponible. Exportez le CSV avant de fermer.'}historyView()}
+$('save').onclick=()=>{
+ if(!$('ref').value.trim()){$('saved').textContent='Indiquez une référence article.';$('ref').focus();return}
+ records.push({date:new Date().toLocaleString('fr-BE'),ref:$('ref').value.trim(),loc:$('loc').value.trim(),count:marks.length});validated=revision;$('saved').textContent='Relevé ajouté à l’historique.';persist();ui()
+};
+$('csv').onclick=()=>{
+ const cell=v=>'"'+(/^[=+@-]/.test(String(v))?"'":"")+String(v).replaceAll('"','""')+'"';
+ download(new Blob(['\uFEFF'+[['Date','Référence','Emplacement','Quantité'],...records.map(r=>[r.date,r.ref,r.loc,r.count])].map(row=>row.map(cell).join(';')).join('\r\n')],{type:'text/csv;charset=utf-8'}),'Inventaire.csv')
+};
+historyView();begin();
+if((location.protocol==='https:'||location.hostname==='localhost')&&'serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js').then(()=>navigator.serviceWorker.ready).then(()=>$('offline').textContent='Hors ligne disponible').catch(()=>{});
+</script></html>
